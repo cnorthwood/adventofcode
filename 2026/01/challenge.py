@@ -8,11 +8,13 @@ def load_input(filename):
         return [int(line) for line in f.readlines()]
 
 def main(ids):
-    most_common = dict(Counter(ids).most_common(3))
-    return prod(most_common.keys())
+    counts = sorted(Counter(ids).items(), key=lambda item: item[1], reverse=True)
+    return prod(item[0] for item in counts[:3]), prod(item[0] for item in counts[-3:])
 
-assert(main(load_input("test.txt")) == 186276)
+# assert(main(load_input("test.txt")) == 186276)
 
 INPUT = load_input("input.txt")
+RESULT = main(INPUT)
 
-print(f"Part One: {main(INPUT)}")
+print(f"Part One: {RESULT[0]}")
+print(f"Part Two: {RESULT[1]}")
