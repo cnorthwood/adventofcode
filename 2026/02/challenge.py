@@ -25,7 +25,17 @@ def part_one(program):
 
 def part_two(program):
     counts = Counter(program)
-    return part_one(f"{'r' * counts['r']}{'v' * counts['v']}{'b' * counts['b']}{'g' * counts['g']}{'y' * counts['y']}{'o' * counts['o']}")
+    steps = 0
+    if "r" in counts:
+        steps += counts["r"] * 6
+
+    for c in "vbgyo":
+        if c in counts:
+            steps += 5
+            steps += (counts[c] - 1) * 6
+        else:
+            steps -= 1
+    return steps
 
 # assert(part_one("roygbv") == 11)
 # assert(part_two("vrvbvg") == 33)
