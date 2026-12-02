@@ -52,9 +52,9 @@ def joltage_push(current_state, button):
 def min_joltage_pushes(desired_joltage, buttons):
     # Build matrix: A[j][i] = 1 if button i affects output j
     effects_matrix = np.zeros((len(desired_joltage), len(buttons)))
-    for i, button in enumerate(buttons):
-        for j in button:
-            effects_matrix[j, i] = 1
+    for i, button_effects in enumerate(buttons):
+        for effect in button_effects:
+            effects_matrix[effect, i] = 1
 
     target = np.array(desired_joltage)
 
