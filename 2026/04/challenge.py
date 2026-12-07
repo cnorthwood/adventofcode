@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 
-from fnmatch import fnmatch
 from itertools import batched
 
 

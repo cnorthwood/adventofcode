@@ -4,8 +4,7 @@ language: Python
 dockerfile: docker/Dockerfile
 code: /code
 workdir: /code/%year%/%zeroday%
-cmd: ./challenge.py
-runonce: python3 -m compileall
+cmd: python3 -S challenge.py
 daypath: "%year%/%zeroday%"
 inputfile: "%year%/%zeroday%/input.txt"
 answerfile: "%year%/%zeroday%/answers.txt"
