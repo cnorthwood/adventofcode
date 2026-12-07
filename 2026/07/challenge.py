@@ -3,6 +3,8 @@
 from collections import defaultdict, deque
 import re
 
+import z3
+
 LINE_RE = re.compile(r'(?P<location_id>\w+) is (at (?P<abs_x>\d+),(?P<abs_y>\d+)|(?P<dx>[+-]\d+),(?P<dy>[+-]\d+) from (?P<d_anchor>\w+)|between (?P<between_a>\w+) and (?P<between_b>\w+))')
 
 def load_input(filename):
@@ -95,9 +97,76 @@ def populate_knowns():
 enhance_instructions()
 populate_knowns()
 
-
 PART_ONE = RESOLVED_LOCATIONS["SHOVEL"]
 print(f"Part One: {PART_ONE[0]},{PART_ONE[1]}")
 
-PART_TWO = RESOLVED_LOCATIONS["X"]
+
+def solve_location(instructions, target_id):
+    # Only model locations linked to the target, so a contradiction in the
+    # unrelated "non-shovel" instructions can't make the whole system unsolvable.
+    neighbours = defaultdict(set)
+    for location_id, definitions in instructions.items():
+        for instruction in definitions:
+            match instruction:
+                case ("relative", anchor_id, _, _):
+                    input_ids = [anchor_id]
+                case ("between", first_id, second_id):
+                    input_ids = [first_id, second_id]
+                case _:
+                    input_ids = []
+            for input_id in input_ids:
+                neighbours[location_id].add(input_id)
+                neighbours[input_id].add(location_id)
+
+    component = {target_id}
+    to_visit = deque([target_id])
+    while to_visit:
+        for neighbour_id in neighbours[to_visit.popleft()]:
+            if neighbour_id not in component:
+                component.add(neighbour_id)
+                to_visit.append(neighbour_id)
+
+    solver = z3.Solver()
+    # Reals, not Ints: some midpoints land on half-coordinates, which an integer model rejects as a contradiction.
+    coordinates = {
+        location_id: (z3.Real(f"{location_id}_x"), z3.Real(f"{location_id}_y"))
+        for location_id in component
+    }
+
+    for location_id in component:
+        location_x, location_y = coordinates[location_id]
+        for instruction in instructions.get(location_id, ()):
+            # Labelled so an unsolvable system can report which instructions clash.
+            label = z3.Bool(f"{location_id} {instruction}")
+            match instruction:
+                case ("absolute", x, y):
+                    solver.assert_and_track(z3.And(location_x == x, location_y == y), label)
+                case ("relative", anchor_id, dx, dy):
+                    anchor_x, anchor_y = coordinates[anchor_id]
+                    solver.assert_and_track(z3.And(location_x == anchor_x + dx, location_y == anchor_y + dy), label)
+                case ("between", first_id, second_id):
+                    first_x, first_y = coordinates[first_id]
+                    second_x, second_y = coordinates[second_id]
+                    solver.assert_and_track(z3.And(2 * location_x == first_x + second_x, 2 * location_y == first_y + second_y), label)
+
+    if solver.check() != z3.sat:
+        clashing = "\n".join(sorted(str(label) for label in solver.unsat_core()))
+        raise ValueError(f"the instructions around {target_id} contradict each other:\n{clashing}")
+
+    target_x, target_y = coordinates[target_id]
+    model = solver.model()
+    answer = (
+        model.eval(target_x, model_completion=True).as_fraction(),
+        model.eval(target_y, model_completion=True).as_fraction(),
+    )
+
+    # z3 returns *a* solution, so check no other position for the target also fits.
+    solver.add(z3.Or(target_x != answer[0], target_y != answer[1]))
+    if solver.check() != z3.unsat:
+        raise ValueError(f"{target_id} isn't uniquely determined by the instructions")
+
+    return tuple(int(value) if value.denominator == 1 else value for value in answer)
+
+
+PART_TWO = solve_location(INSTRUCTIONS, "X")
 print(f"Part Two: {PART_TWO[0]},{PART_TWO[1]}")
