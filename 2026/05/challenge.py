@@ -75,22 +75,37 @@ def apply_buttons(buttons: List[Callable]):
     return a
 
 
-def build_button_map(buttons: List[Callable], max_presses: int = 3):
-    button_map = {}
+def all_seen_numbers(buttons: List[Callable], max_presses: int = 3):
+    seen_buttons = set()
     for num_presses in range(max_presses + 1):
         for button_sequence in product(buttons, repeat=num_presses):
             result = apply_buttons(button_sequence)
-            if result not in button_map:
-                button_map[result] = button_sequence
-    return button_map
+            seen_buttons.add(result)
+    return seen_buttons
+
+
+def valid_sequences(buttons: List[Callable]):
+    numbers_found = set()
+    still_valid = [(button, ) for button in buttons]
+    while still_valid:
+        to_be_tested = still_valid[:]
+        still_valid = []
+        for base_sequence in to_be_tested:
+            for button in buttons:
+                sequence = base_sequence + (button,)
+                result = apply_buttons(sequence)
+                if len(str(result)) <= 4 and result not in numbers_found:
+                    still_valid.append(sequence)
+                    numbers_found.add(result)
+    return sum(numbers_found)
 
 # assert(apply_buttons([]) == 0)
 # assert(apply_buttons(load_input("[9] [oct] [bksp]")) == 1)
 # print(apply_buttons(load_input("[9] [*9] [9]")))
 
 
-# BUTTON_MAP = build_button_map(load_input("[9] [*9] [/2] [1->9] [oct] [bksp]"))
 with open("input.txt", "r") as f:
-    BUTTON_MAP = build_button_map(load_input(f.read().strip()))
+    BUTTONS = load_input(f.read().strip())
 
-print(f"Part One: {sum(BUTTON_MAP.keys())}")
+print(f"Part One: {sum(all_seen_numbers(BUTTONS))}")
+print(f"Part Two: {valid_sequences(BUTTONS)}")
