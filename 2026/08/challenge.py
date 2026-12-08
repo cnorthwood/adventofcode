@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 
-from itertools import count
-
 def load_input(filename):
     with open(filename) as f:
         for line in f:
@@ -14,17 +12,24 @@ def load_input(filename):
     return {"seed": seed, "start": start, "length": length}
 
 
+def char_at_position(seed: str, i: int) -> str:
+    while i >= len(seed):
+        step = 0
+        chunk_start = len(seed)
+        while chunk_start + (step + 1) <= i:
+            chunk_start += step + 1
+            step += 1
+        offset = i - chunk_start
+        i = step + step - offset
+    return seed[i]
+
+
 def main(seed: str, start: int, length: int) -> str:
-    password = seed
-    for step in count():
-        if len(password) > start + length:
-            break
-        password = password + password[step:step + step + 1][::-1]
-
-    return password[start - 1:start+length-1]
+    return ''.join(char_at_position(seed, start - 1 + i) for i in range(length))
 
 
-# assert(main(seed="abcde", start=60, length=8) == "dceacbed")
+assert(main(seed="abcde", start=60, length=8) == "dceacbed")
 
 INPUT = load_input("input.txt")
 print(f"Part One: {main(**INPUT)}")
+print(f"Part One: {main(seed=INPUT['seed'], start=INPUT['start'] + 100000000000000, length=INPUT['length'])}")
