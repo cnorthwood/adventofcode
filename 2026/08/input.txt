@@ -1,0 +1,3 @@
+Seed: bvprqkfh
+Password start: 1316
+Password length: 16
