@@ -27,6 +27,14 @@ CONNECTS_LEFT = frozenset({HORIZONTAL, ABOVE_LEFT, BELOW_LEFT})
 CONNECTS_RIGHT = frozenset({HORIZONTAL, ABOVE_RIGHT, BELOW_RIGHT})
 
 
+CONNECTS_TOWARDS = {
+    (0, -1): CONNECTS_UP,
+    (0, 1): CONNECTS_DOWN,
+    (-1, 0): CONNECTS_LEFT,
+    (1, 0): CONNECTS_RIGHT,
+}
+
+
 NEIGHBOUR_OFFSETS = {
     VERTICAL: ((0, -1), (0, 1)),
     HORIZONTAL: ((-1, 0), (1, 0)),
@@ -151,9 +159,71 @@ def has_loop(options):
     return False
 
 
+def connections(coord, tile):
+    x, y = coord
+    return [(x + dx, y + dy) for dx, dy in NEIGHBOUR_OFFSETS[tile]]
+
+
+def follow(options, start, towards):
+    path = [start]
+    previous, current = start, towards
+    while current != start and len(options.get(current, frozenset())) == 1:
+        path.append(current)
+        first, second = connections(current, next(iter(options[current])))
+        previous, current = current, second if first == previous else first
+    return path, current
+
+
+def forbid_premature_closures(options):
+    trace_count = sum(1 for possible in options.values() if possible)
+    narrowed = dict(options)
+    checked = set()
+
+    for start, possible in options.items():
+        if len(possible) != 1 or start in checked:
+            continue
+
+        one_way, other_way = connections(start, next(iter(possible)))
+        path_one, open_one = follow(options, start, one_way)
+        if open_one == start:
+            checked.update(path_one)
+            continue
+        path_other, open_other = follow(options, start, other_way)
+        segment = set(path_one) | set(path_other)
+        checked |= segment
+
+        if len(options.get(open_one, frozenset())) < 2 or len(options.get(open_other, frozenset())) < 2:
+            continue
+
+        offset = (open_other[0] - open_one[0], open_other[1] - open_one[1])
+        if offset not in CONNECTS_TOWARDS or len(segment) + 2 == trace_count:
+            continue
+
+        reverse = (-offset[0], -offset[1])
+        narrowed[open_one] = narrowed[open_one] - CONNECTS_TOWARDS[offset]
+        narrowed[open_other] = narrowed[open_other] - CONNECTS_TOWARDS[reverse]
+        if not narrowed[open_one] or not narrowed[open_other]:
+            return None
+
+    return narrowed
+
+
+def settle(options):
+    while True:
+        options = propagate(options)
+        if options is None or has_loop(options):
+            return None
+        narrowed = forbid_premature_closures(options)
+        if narrowed is None:
+            return None
+        if narrowed == options:
+            return options
+        options = narrowed
+
+
 def search(options):
-    options = propagate(options)
-    if options is None or has_loop(options):
+    options = settle(options)
+    if options is None:
         return None
 
     unresolved = [coord for coord, possible in options.items() if len(possible) > 1]
@@ -169,11 +239,7 @@ def search(options):
     return None
 
 
-def part_two(options):
-    return to_grid(search(options))
-
-
-OPTIONS = to_options(load_input("test.txt"))
+OPTIONS = to_options(load_input("input.txt"))
 
 print(f"Part One: {print_time(to_grid(propagate(OPTIONS)))}")
-print(f"Part Two: {print_time(part_two(OPTIONS))}")
+print(f"Part Two: {print_time(to_grid(search(OPTIONS)))}")
