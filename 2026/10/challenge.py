@@ -58,22 +58,20 @@ def moves(starts, paths):
             yield next_location
 
 
-def distances_to_shelter(shelters, walkable):
+def distances_to_shelter(shelters, paths):
     distance_to = {shelter: 0 for shelter in shelters}
     queue = deque(shelters)
     while queue:
         position = queue.popleft()
         for neighbour in neighbours(position):
-            if neighbour in walkable and neighbour not in distance_to:
+            if neighbour in paths and neighbour not in distance_to:
                 distance_to[neighbour] = distance_to[position] + 1
                 queue.append(neighbour)
     return distance_to
 
 
 def shortest_multipath(starts, shelters, paths):
-    # Start tiles are floor too, so robots must be able to step back onto them
-    walkable = paths | starts
-    distance_to = distances_to_shelter(shelters, walkable)
+    distance_to = distances_to_shelter(shelters, paths)
 
     def heuristic(robots):
         return max(distance_to[robot] for robot in robots)
@@ -90,7 +88,7 @@ def shortest_multipath(starts, shelters, paths):
         if robots <= shelters:
             return steps
 
-        for next_robots in moves(robots, walkable):
+        for next_robots in moves(robots, paths):
             next_steps = steps + 1
             if next_steps < best_steps_to.get(next_robots, next_steps + 1):
                 best_steps_to[next_robots] = next_steps
