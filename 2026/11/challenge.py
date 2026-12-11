@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 
 from functools import partial
+from math import inf
 import re
 
 
 def add(x, acc):
     return acc + x
-
-
-def inverse_add(x, result):
-    return {result - x}
 
 
 def add_if_lt(x, y, acc):
@@ -19,15 +16,6 @@ def add_if_lt(x, y, acc):
         return acc
 
 
-def inverse_add_if_lt(x, y, acc):
-    candidates = set()
-    if acc - x < y:
-        candidates.add(acc - x)
-    if not acc < y:
-        candidates.add(acc)
-    return candidates
-
-
 def add_if_gt(x, y, acc):
     if acc > y:
         return acc + x
@@ -35,21 +23,8 @@ def add_if_gt(x, y, acc):
         return acc
 
 
-def inverse_add_if_gt(x, y, result):
-    candidates = set()
-    if result - x > y:
-        candidates.add(result - x)
-    if not result > y:
-        candidates.add(result)
-    return candidates
-
-
 def sub(x, acc):
     return x - acc
-
-
-def inverse_sub(x, result):
-    return {x - result}
 
 
 def sub_if_lt(x, y, acc):
@@ -59,15 +34,6 @@ def sub_if_lt(x, y, acc):
         return acc
 
 
-def inverse_sub_if_lt(x, y, result):
-    candidates = set()
-    if x - result < y:
-        candidates.add(x - result)
-    if not result < y:
-        candidates.add(result)
-    return candidates
-
-
 def sub_if_gt(x, y, acc):
     if acc > y:
         return x - acc
@@ -75,45 +41,35 @@ def sub_if_gt(x, y, acc):
         return acc
 
 
-def inverse_sub_if_gt(x, y, result):
-    candidates = set()
-    if x - result > y:
-        candidates.add(x - result)
-    if not result > y:
-        candidates.add(result)
-    return candidates
-
-
 INSTRUCTIONS = {
-    re.compile(r'^acc = acc \+ (?P<x>-?\d+)$'): (add, inverse_add),
-    re.compile(r'^acc = acc \+ (?P<x>-?\d+) if acc < (?P<y>-?\d+)$'): (add_if_lt, inverse_add_if_lt),
-    re.compile(r'^acc = acc \+ (?P<x>-?\d+) if acc > (?P<y>-?\d+)$'): (add_if_gt, inverse_add_if_gt),
-    re.compile(r'^acc = (?P<x>-?\d+) - acc$'): (sub, inverse_sub),
-    re.compile(r'^acc = (?P<x>-?\d+) - acc if acc < (?P<y>-?\d+)$'): (sub_if_lt, inverse_sub_if_lt),
-    re.compile(r'^acc = (?P<x>-?\d+) - acc if acc > (?P<y>-?\d+)$'): (sub_if_gt, inverse_sub_if_gt),
+    re.compile(r'^acc = acc \+ (?P<x>-?\d+)$'): add,
+    re.compile(r'^acc = acc \+ (?P<x>-?\d+) if acc < (?P<y>-?\d+)$'): add_if_lt,
+    re.compile(r'^acc = acc \+ (?P<x>-?\d+) if acc > (?P<y>-?\d+)$'): add_if_gt,
+    re.compile(r'^acc = (?P<x>-?\d+) - acc$'): sub,
+    re.compile(r'^acc = (?P<x>-?\d+) - acc if acc < (?P<y>-?\d+)$'): sub_if_lt,
+    re.compile(r'^acc = (?P<x>-?\d+) - acc if acc > (?P<y>-?\d+)$'): sub_if_gt,
 }
 
 
 def load_input(filename):
     program = []
-    inverse_program = []
+    thresholds = []
     with open(filename) as f:
         for line in f:
             for instruction_re, operator in INSTRUCTIONS.items():
-                forward_operator, reverse_operator = operator
                 if match := instruction_re.fullmatch(line.strip()):
                     x = int(match.group("x"))
                     if "y" in match.groupdict():
                         y = int(match.group("y"))
-                        program.append(partial(forward_operator, x, y))
-                        inverse_program.append(partial(reverse_operator, x, y))
+                        program.append(partial(operator, x, y))
+                        thresholds.append(y)
                     else:
-                        program.append(partial(forward_operator, x))
-                        inverse_program.append(partial(reverse_operator, x))
+                        program.append(partial(operator, x))
+                        thresholds.append(None)
                     break
             else:
                 raise ValueError(f"Invalid instruction: {line.strip()}")
-    return program, inverse_program
+    return program, thresholds
 
 
 def run(program, acc):
@@ -122,16 +78,48 @@ def run(program, acc):
     return acc
 
 
-def run_inverse(program, result):
-    possible_accs = {result}
-    for instruction in reversed(program):
-        next_accs = set()
-        for possible_acc in possible_accs:
-            next_accs |= instruction(possible_acc)
-        possible_accs = next_accs
-    return possible_accs
+def split_at(runs, threshold):
+    # Cutting either side of the threshold works for both < and >, so every piece takes a single branch
+    pieces = []
+    for low, high, count in runs:
+        for piece_low, piece_high in (
+                (low, min(high, threshold - 1)),
+                (max(low, threshold), min(high, threshold)),
+                (max(low, threshold + 1), high),
+        ):
+            if piece_low <= piece_high:
+                pieces.append((piece_low, piece_high, count))
+    return pieces
 
 
-PROGRAM, INVERSE_PROGRAM = load_input("input.txt")
+def move(runs, instruction):
+    moved = []
+    for low, high, count in runs:
+        # Reflections swap the ends
+        new_low, new_high = sorted((instruction(low), instruction(high)))
+        moved.append((new_low, new_high, count))
+    return moved
+
+
+def merge(runs):
+    boundaries = sorted({low for low, _, _ in runs} | {high + 1 for _, high, _ in runs})
+    merged = []
+    for gap_start, next_boundary in zip(boundaries, boundaries[1:]):
+        count = sum(run_count for low, high, run_count in runs if low <= gap_start <= high)
+        if count:
+            merged.append((gap_start, next_boundary - 1, count))
+    return merged
+
+
+def count_starts(program, thresholds, target):
+    runs = [(-inf, inf, 1)]
+    for instruction, threshold in zip(program, thresholds):
+        if threshold is not None:
+            runs = split_at(runs, threshold)
+        runs = merge(move(runs, instruction))
+    return sum(count for low, high, count in runs if low <= target <= high)
+
+
+PROGRAM, THRESHOLDS = load_input("input.txt")
 print(f"Part One: {run(PROGRAM, 2026)}")
-# print(f"Part Two: {len(run_inverse(INVERSE_PROGRAM, 2026))}")
+print(f"Part Two: {count_starts(PROGRAM, THRESHOLDS, 2026)}")
